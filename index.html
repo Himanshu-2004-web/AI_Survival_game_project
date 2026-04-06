@@ -1,0 +1,272 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Survival</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+
+<style>
+body {
+  background: radial-gradient(circle at top, #020617, #000);
+  color: white;
+  font-family: 'Segoe UI', sans-serif;
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 100vh;   /* allow growth */
+  overflow-y: auto;    /* enable scroll */
+  padding: 20px 0;     /* breathing space */
+}
+
+.container-box {
+  background: #0f172a;
+  padding: 20px;
+  border-radius: 20px;
+  box-shadow: 0 0 40px rgba(56,189,248,0.2);
+  text-align: center;
+  margin-top: 20px;
+  margin-bottom: 20px;
+}
+
+.title {
+  font-size: 36px;
+  font-weight: bold;
+  color: #38bdf8;
+  text-shadow: 0 0 10px #38bdf8, 0 0 20px #38bdf8;
+}
+
+.stats {
+  display: flex;
+  justify-content: center;
+  gap: 25px;
+  margin: 15px 0;
+}
+
+.stat-box {
+  background: rgba(255,255,255,0.05);
+  padding: 10px 20px;
+  border-radius: 12px;
+  font-size: 18px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(20, 28px);
+  justify-content: center;
+  margin: 20px 0;
+}
+
+.cell {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid #1e293b;
+  transition: all 0.2s ease;
+}
+
+.cell:hover {
+  transform: scale(1.1);
+}
+
+.wall { background: #334155; }
+
+.player {
+  background: #22c55e;
+  box-shadow: 0 0 12px #22c55e;
+}
+
+.goal {
+  background: #0ea5e9;
+  animation: pulse 1s infinite;
+}
+
+.bfs { background: #3b82f6; }
+.dfs { background: #a855f7; }
+.astar { background: #ef4444; }
+.hill { background: #facc15; }
+
+@keyframes pulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+
+.controls {
+  margin-top: 10px;
+}
+
+.btn-custom {
+  border-radius: 20px;
+  padding: 8px 20px;
+  font-weight: bold;
+  transition: 0.3s;
+}
+
+.btn-custom:hover {
+  transform: scale(1.1);
+}
+
+.legend {
+  margin-top: 10px;
+}
+
+.overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0,0,0,0.8);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  z-index: 1000;
+}
+
+.hidden { display: none; }
+
+@media (max-width: 768px) {
+  .grid { transform: scale(0.7); }
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container-box">
+  <div class="title">🚀 AI Survival Challenge</div>
+
+  <div class="stats">
+    <div class="stat-box">❤️ <span id="lives">3</span></div>
+    <div class="stat-box">🏆 <span id="score">0</span></div>
+  </div>
+
+  <div id="grid" class="grid"></div>
+
+  <div class="controls">
+    <button class="btn btn-warning btn-custom" onclick="resetGame()">Reset Game</button>
+  </div>
+
+  <div class="legend">
+    <span class="badge bg-primary">BFS</span>
+    <span class="badge bg-danger">A*</span>
+    <span class="badge bg-warning text-dark">Hill</span>
+    <span class="badge" style="background:#a855f7">DFS</span>
+  </div>
+</div>
+
+<div id="overlay" class="overlay hidden">
+  <h1 id="message"></h1>
+  <button class="btn btn-light mt-3" onclick="resetGame()">Play Again</button>
+</div>
+
+<script>
+const ROWS = 20, COLS = 20;
+let grid = [], player = { row: 0, col: 0 }, goal = { row: 19, col: 19 };
+let bots = {
+  bfs: { row: 19, col: 0 },
+  dfs: { row: 0, col: 19 },
+  astar: { row: 19, col: 19 },
+  hill: { row: 10, col: 10 }
+};
+let lives = 3, score = 0;
+
+function createGrid() {
+  grid = [];
+  for (let r = 0; r < ROWS; r++) {
+    let row = [];
+    for (let c = 0; c < COLS; c++) row.push({ isWall: Math.random() < 0.2 });
+    grid.push(row);
+  }
+}
+
+function draw() {
+  const g = document.getElementById("grid");
+  g.innerHTML = "";
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      let d = document.createElement("div");
+      d.className = "cell";
+      if (grid[r][c].isWall) d.classList.add("wall");
+      if (r === player.row && c === player.col) d.classList.add("player");
+      if (r === goal.row && c === goal.col) d.classList.add("goal");
+      for (let k in bots)
+        if (r === bots[k].row && c === bots[k].col) d.classList.add(k);
+      g.appendChild(d);
+    }
+  }
+}
+
+function showMessage(msg) {
+  document.getElementById("message").innerText = msg;
+  document.getElementById("overlay").classList.remove("hidden");
+}
+
+function resetGame() {
+  player = { row: 0, col: 0 };
+  bots = {
+    bfs: { row: 19, col: 0 },
+    dfs: { row: 0, col: 19 },
+    astar: { row: 19, col: 19 },
+    hill: { row: 10, col: 10 }
+  };
+  lives = 3;
+  score = 0;
+  document.getElementById("lives").innerText = lives;
+  document.getElementById("score").innerText = score;
+  document.getElementById("overlay").classList.add("hidden");
+  createGrid();
+  draw();
+}
+
+window.addEventListener("keydown", async (e) => {
+  let nr = player.row, nc = player.col;
+  if (e.key === "ArrowUp") nr--;
+  if (e.key === "ArrowDown") nr++;
+  if (e.key === "ArrowLeft") nc--;
+  if (e.key === "ArrowRight") nc++;
+
+  if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && !grid[nr][nc].isWall) {
+    player = { row: nr, col: nc };
+
+    try {
+      const res = await fetch("/multi_ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid, player, bots })
+      });
+      bots = await res.json();
+    } catch (e) {}
+
+    for (let k in bots) {
+      if (player.row === bots[k].row && player.col === bots[k].col) {
+        lives--;
+        document.getElementById("lives").innerText = lives;
+        if (lives <= 0) {
+          showMessage("Game Over ☠️");
+        }
+        return;
+      }
+    }
+
+    if (player.row === goal.row && player.col === goal.col) {
+      score += 100;
+      document.getElementById("score").innerText = score;
+      showMessage("You Won 🏆");
+      player = { row: 0, col: 0 };
+    }
+
+    draw();
+  }
+});
+
+createGrid();
+draw();
+</script>
+
+</body>
+</html>
